@@ -54,6 +54,9 @@ module riscv_exec
     ,input  [ 31:0]  opcode_ra_operand_i
     ,input  [ 31:0]  opcode_rb_operand_i
 
+    // BP
+    ,input [ 31:0]   exec_pred_pc_i
+
     // Outputs
     ,output          branch_request_o
     ,output [ 31:0]  branch_pc_o
@@ -61,9 +64,15 @@ module riscv_exec
     ,output          writeback_squash_o
     ,output [ 31:0]  writeback_value_o
     ,output          stall_o
+
+    // BP
+    ,output [ 31:0]  branch_source_o
+    ,output          branch_is_taken_o
+    ,output          branch_is_not_taken_o
+    ,output          branch_is_call_o
+    ,output          branch_is_ret_o
+    ,output          branch_is_jmp_o
 );
-
-
 
 //-----------------------------------------------------------------
 // Includes
@@ -83,7 +92,7 @@ reg [31:0]  imm12_r;
 reg [31:0]  bimm_r;
 reg [31:0]  jimm20_r;
 reg [4:0]   shamt_r;
-reg [31:0]  storeimm_r;
+reg [31:0]  storeimm_r; 
 
 always @ *
 begin
@@ -131,21 +140,21 @@ begin
         alu_input_b_r  = opcode_rb_operand_i;
         write_rd_r     = 1'b1;
     end
-    else if (opcode_instr_i[`ENUM_INST_SLL]) // sll
+    else if (opcode_instr_i[`ENUM_INST_SLL]) // sll 
     begin
         alu_func_r     = `ALU_SHIFTL;
         alu_input_a_r  = opcode_ra_operand_i;
         alu_input_b_r  = opcode_rb_operand_i;
         write_rd_r     = 1'b1;
     end
-    else if (opcode_instr_i[`ENUM_INST_SRA]) // sra
+    else if (opcode_instr_i[`ENUM_INST_SRA]) // sra 
     begin
         alu_func_r     = `ALU_SHIFTR_ARITH;
         alu_input_a_r  = opcode_ra_operand_i;
         alu_input_b_r  = opcode_rb_operand_i;
         write_rd_r     = 1'b1;
     end
-    else if (opcode_instr_i[`ENUM_INST_SRL]) // srl
+    else if (opcode_instr_i[`ENUM_INST_SRL]) // srl 
     begin
         alu_func_r     = `ALU_SHIFTR;
         alu_input_a_r  = opcode_ra_operand_i;
@@ -166,7 +175,7 @@ begin
         alu_input_b_r  = opcode_rb_operand_i;
         write_rd_r     = 1'b1;
     end
-    else if (opcode_instr_i[`ENUM_INST_SLT]) // slt
+    else if (opcode_instr_i[`ENUM_INST_SLT]) // slt 
     begin
         alu_func_r     = `ALU_LESS_THAN_SIGNED;
         alu_input_a_r  = opcode_ra_operand_i;
@@ -338,8 +347,41 @@ begin
         branch_r      = (opcode_ra_operand_i >= opcode_rb_operand_i);
 end
 
-assign branch_request_o = branch_r && opcode_valid_i;
-assign branch_pc_o      = branch_target_r;
+// BP start
+reg [31:0] pred_pc_q;
+always @ (posedge clk_i or posedge rst_i)
+begin
+if (rst_i)
+    pred_pc_q <= 32'b0;
+else
+    pred_pc_q <= exec_pred_pc_i;
+end
+
+wire is_jmp_w  = opcode_instr_i[`ENUM_INST_JAL] || opcode_instr_i[`ENUM_INST_JALR];
+wire is_call_w = is_jmp_w && (opcode_rd_idx_i == 5'd1);
+wire is_ret_w  = opcode_instr_i[`ENUM_INST_JALR] && (opcode_ra_idx_i == 5'd1);
+
+wire branch_w = (opcode_instr_i[`ENUM_INST_BEQ]  ||
+                 opcode_instr_i[`ENUM_INST_BNE]  ||
+                 opcode_instr_i[`ENUM_INST_BLT]  ||
+                 opcode_instr_i[`ENUM_INST_BGE]  ||
+                 opcode_instr_i[`ENUM_INST_BLTU] ||
+                 opcode_instr_i[`ENUM_INST_BGEU]);
+
+assign branch_is_taken_o     = branch_r && opcode_valid_i;
+assign branch_is_not_taken_o = ~branch_r && opcode_valid_i && branch_w;
+
+wire [31:0] next_pc_w = branch_is_taken_o ? branch_target_r : (opcode_pc_i + 32'd4);
+
+assign branch_pc_o = next_pc_w;
+assign branch_request_o = (next_pc_w != pred_pc_q) & opcode_valid_i & (branch_w | is_jmp_w);
+
+assign branch_is_call_o = is_call_w && opcode_valid_i;
+assign branch_is_ret_o  = is_ret_w  && opcode_valid_i;
+assign branch_is_jmp_o  = is_jmp_w  && opcode_valid_i;
+
+assign branch_source_o = opcode_pc_i;
+// BP end
 
 //-------------------------------------------------------------
 // Sequential
@@ -354,7 +396,6 @@ begin
     else
         rd_x_q   <= 5'b0;
 end
-
 
 //-------------------------------------------------------------
 // ALU
@@ -424,6 +465,4 @@ begin
 end
 endfunction
 `endif
-
-
 endmodule

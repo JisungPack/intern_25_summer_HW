@@ -45,6 +45,10 @@ module riscv_csr
      input           clk_i
     ,input           rst_i
     ,input           intr_i
+
+    // minstret
+    ,input           instruction_valid_i
+
     ,input           opcode_valid_i
     ,input  [ 57:0]  opcode_instr_i
     ,input  [ 31:0]  opcode_opcode_i
@@ -66,6 +70,18 @@ module riscv_csr
     ,input           fault_page_load_i
     ,input  [ 31:0]  fault_addr_i
 
+    // mhpm
+    ,input           lsu_stall_i
+    ,input           muldiv_stall_i
+    ,input           scoreboard_stall_i
+    ,input           mispredict_i
+
+    // BP
+    ,input           btb_hit_i
+    ,input           btb_miss_i
+    ,input           branch_is_taken_i
+    ,input           branch_is_not_taken_i
+
     // Outputs
     ,output [  4:0]  writeback_idx_o
     ,output          writeback_squash_o
@@ -78,8 +94,6 @@ module riscv_csr
     ,output          mmu_flush_o
     ,output [ 31:0]  mmu_satp_o
 );
-
-
 
 //-----------------------------------------------------------------
 // Includes
@@ -96,8 +110,29 @@ reg [31:0]  csr_mtvec_q;
 reg [31:0]  csr_mip_q;
 reg [31:0]  csr_mie_q;
 reg [1:0]   csr_mpriv_q;
+
+// mcycle
 reg [31:0]  csr_mcycle_q;
+
+// minstret
+reg [31:0]  csr_minstret_q; 
+
 reg [31:0]  csr_mscratch_q;
+
+// mhpm
+reg [31:0]  csr_mhpmcounter3_q;     
+reg [31:0]  csr_mhpmcounter4_q;     
+reg [31:0]  csr_mhpmcounter5_q;     
+reg [31:0]  csr_mhpmcounter6_q;  
+reg [31:0]  csr_mhpmcounter7_q;  
+reg [31:0]  csr_mhpmcounter8_q;  
+reg [31:0]  csr_mhpmcounter9_q;
+reg [31:0]  csr_mhpmcounter10_q;
+reg [31:0]  csr_mhpmcounter11_q;
+reg [31:0]  csr_mhpmcounter12_q;
+reg [31:0]  csr_mhpmcounter13_q;
+reg [31:0]  csr_mhpmcounter14_q;
+reg [31:0]  csr_mhpmcounter15_q;
 
 // CSR - Supervisor
 reg [31:0]  csr_sepc_q;
@@ -108,7 +143,6 @@ reg [31:0]  csr_satp_q;
 reg [31:0]  csr_sscratch_q;
 
 reg [31:0]  pc_m_q;
-
 //-----------------------------------------------------------------
 // Exception source
 //-----------------------------------------------------------------
@@ -159,8 +193,29 @@ reg [31:0]  csr_mie_r;
 reg [31:0]  csr_mtime_r;
 reg [31:0]  csr_mtimecmp_r;
 reg [1:0]   csr_mpriv_r;
+
+// mcycle
 reg [31:0]  csr_mcycle_r;
+
+// minstret
+reg [31:0]  csr_minstret_r;
+
 reg [31:0]  csr_mscratch_r;
+
+// mhpm
+reg [31:0]  csr_mhpmcounter3_r; 
+reg [31:0]  csr_mhpmcounter4_r; 
+reg [31:0]  csr_mhpmcounter5_r;  
+reg [31:0]  csr_mhpmcounter6_r;  
+reg [31:0]  csr_mhpmcounter7_r;  
+reg [31:0]  csr_mhpmcounter8_r;  
+reg [31:0]  csr_mhpmcounter9_r;  
+reg [31:0]  csr_mhpmcounter10_r;
+reg [31:0]  csr_mhpmcounter11_r;
+reg [31:0]  csr_mhpmcounter12_r;
+reg [31:0]  csr_mhpmcounter13_r;
+reg [31:0]  csr_mhpmcounter14_r;
+reg [31:0]  csr_mhpmcounter15_r;
 
 // CSR - Supervisor
 reg [31:0]  csr_sepc_r;
@@ -198,7 +253,6 @@ wire valid_unit_inst_w = opcode_valid_i &
                          opcode_instr_i[`ENUM_INST_FAULT]  |
                          opcode_instr_i[`ENUM_INST_PAGE_FAULT]);
 
-
 wire load_inst_w = (opcode_instr_i[`ENUM_INST_LB]  || 
                     opcode_instr_i[`ENUM_INST_LH]  || 
                     opcode_instr_i[`ENUM_INST_LW]  || 
@@ -210,6 +264,25 @@ wire store_inst_w = (opcode_instr_i[`ENUM_INST_SB]  ||
                      opcode_instr_i[`ENUM_INST_SH]  || 
                      opcode_instr_i[`ENUM_INST_SW]);
 
+// mhpm start
+wire add_inst_w = (opcode_instr_i[`ENUM_INST_ADD]  || 
+                     opcode_instr_i[`ENUM_INST_ADDI]);
+
+wire mul_inst_w = (opcode_instr_i[`ENUM_INST_MUL]       || 
+                      opcode_instr_i[`ENUM_INST_MULH]   ||
+                      opcode_instr_i[`ENUM_INST_MULHSU] ||
+                      opcode_instr_i[`ENUM_INST_MULHU]);
+
+wire branch_w =
+                    opcode_instr_i[`ENUM_INST_BEQ]  |
+                    opcode_instr_i[`ENUM_INST_BNE]  |
+                    opcode_instr_i[`ENUM_INST_BLT]  |
+                    opcode_instr_i[`ENUM_INST_BGE]  |
+                    opcode_instr_i[`ENUM_INST_BLTU] |
+                    opcode_instr_i[`ENUM_INST_BGEU] |
+                    opcode_instr_i[`ENUM_INST_JAL]  |
+                    opcode_instr_i[`ENUM_INST_JALR];                                      
+// mhpm end
 
 always @ *
 begin
@@ -280,6 +353,78 @@ begin
     data_r          = 32'b0;
 
     csr_mcycle_r    = csr_mcycle_q + 32'd1;
+
+    // minstret start
+    if (instruction_valid_i)
+        csr_minstret_r = csr_minstret_q + 32'd1;
+    else
+        csr_minstret_r = csr_minstret_q;
+    // minstret end
+
+    // mhpm start
+    if (add_inst_w & instruction_valid_i)
+        csr_mhpmcounter3_r = csr_mhpmcounter3_q + 32'd1;
+    else
+        csr_mhpmcounter3_r = csr_mhpmcounter3_q;
+
+    if (mul_inst_w & instruction_valid_i)
+        csr_mhpmcounter4_r = csr_mhpmcounter4_q + 32'd1;
+    else
+        csr_mhpmcounter4_r = csr_mhpmcounter4_q;
+
+    if (load_inst_w & instruction_valid_i)
+        csr_mhpmcounter5_r = csr_mhpmcounter5_q + 32'd1;
+    else
+        csr_mhpmcounter5_r = csr_mhpmcounter5_q;
+
+    if (store_inst_w & instruction_valid_i)
+        csr_mhpmcounter6_r = csr_mhpmcounter6_q + 32'd1;
+    else
+        csr_mhpmcounter6_r = csr_mhpmcounter6_q;
+    
+    if (branch_w & instruction_valid_i) 
+        csr_mhpmcounter7_r = csr_mhpmcounter7_q + 32'd1;
+    else
+        csr_mhpmcounter7_r = csr_mhpmcounter7_q;
+        
+    if (branch_exec_request_i) 
+        csr_mhpmcounter8_r = csr_mhpmcounter8_q + 32'd1;
+    else
+        csr_mhpmcounter8_r = csr_mhpmcounter8_q;
+
+    if (branch_is_taken_i)
+        csr_mhpmcounter9_r = csr_mhpmcounter9_q + 32'd1;
+    else
+        csr_mhpmcounter9_r = csr_mhpmcounter9_q;
+
+    if (branch_is_not_taken_i)
+        csr_mhpmcounter10_r = csr_mhpmcounter10_q + 32'd1;
+    else
+        csr_mhpmcounter10_r = csr_mhpmcounter10_q;
+
+    if (btb_hit_i)
+        csr_mhpmcounter11_r = csr_mhpmcounter11_q + 32'd1;
+    else
+        csr_mhpmcounter11_r = csr_mhpmcounter11_q;
+
+    if (btb_miss_i)
+        csr_mhpmcounter12_r = csr_mhpmcounter12_q + 32'd1;
+    else
+        csr_mhpmcounter12_r = csr_mhpmcounter12_q;
+
+    if(branch_exec_request_i || branch_csr_request_o)
+        csr_mhpmcounter13_r = csr_mhpmcounter13_q + 32'd2;
+    else if(scoreboard_stall_i)
+        csr_mhpmcounter14_r = csr_mhpmcounter14_q + 32'd1;
+    else if(lsu_stall_i || muldiv_stall_i)
+        csr_mhpmcounter15_r = csr_mhpmcounter15_q + 32'd1;
+    else
+    begin
+        csr_mhpmcounter13_r = csr_mhpmcounter13_q;
+        csr_mhpmcounter14_r = csr_mhpmcounter14_q;
+        csr_mhpmcounter15_r = csr_mhpmcounter15_q;
+    end
+    // mhpm end
 
     take_intr_r     = |irq_masked_r;
 
@@ -631,6 +776,69 @@ begin
         begin
             result_r = csr_mcycle_q;
         end
+
+        // minstret start
+        `CSR_MINSTRET:
+        begin
+            result_r = csr_minstret_q;
+        end
+        // minstret end
+        
+        // mhpm start
+        12'hc03: // mhpmcounter3
+        begin
+            result_r = csr_mhpmcounter3_q;
+        end
+        12'hc04: // mhpmcounter4
+        begin
+            result_r = csr_mhpmcounter4_q;
+        end
+        12'hc05: // mhpmcounter5
+        begin
+            result_r = csr_mhpmcounter5_q;
+        end
+        12'hc06: // mhpmcounter6
+        begin
+            result_r = csr_mhpmcounter6_q;
+        end
+        12'hc07: // mhpmcounter7
+        begin
+            result_r = csr_mhpmcounter7_q;
+        end
+        12'hc08: // mhpmcounter8
+        begin
+            result_r = csr_mhpmcounter8_q;
+        end
+        12'hc09: // mhpmcounter9
+        begin
+            result_r = csr_mhpmcounter9_q;
+        end
+        12'hc0A: // mhpmcounter10
+        begin
+            result_r = csr_mhpmcounter10_q;
+        end
+        12'hc0B: // mhpmcounter11
+        begin
+            result_r = csr_mhpmcounter11_q;
+        end
+        12'hc0C: // mhpmcounter12
+        begin
+            result_r = csr_mhpmcounter12_q;
+        end
+        12'hc0D: // mhpmcounter13
+        begin
+            result_r = csr_mhpmcounter13_q;
+        end
+        12'hc0E: // mhpmcounter14
+        begin
+            result_r = csr_mhpmcounter14_q;
+        end
+        12'hc0F: // mhpmcounter15
+        begin
+            result_r = csr_mhpmcounter15_q;
+        end
+        // mhpm end
+
         `CSR_MHARTID:
         begin
             result_r = cpu_id_i;
@@ -885,6 +1093,25 @@ begin
     csr_mie_q          <= 32'b0;
     csr_mpriv_q        <= `PRIV_MACHINE;
     csr_mcycle_q       <= 32'b0;
+
+    // minstret
+    csr_minstret_q     <= 32'b0;
+    
+    // mhpm
+    csr_mhpmcounter3_q <= 32'b0;             
+    csr_mhpmcounter4_q <= 32'b0;            
+    csr_mhpmcounter5_q <= 32'b0;             
+    csr_mhpmcounter6_q <= 32'b0;           
+    csr_mhpmcounter7_q <= 32'b0;            
+    csr_mhpmcounter8_q <= 32'b0;            
+    csr_mhpmcounter9_q <= 32'b0;
+    csr_mhpmcounter10_q <= 32'b0;            
+    csr_mhpmcounter11_q <= 32'b0;
+    csr_mhpmcounter12_q <= 32'b0; 
+    csr_mhpmcounter13_q <= 32'b0;
+    csr_mhpmcounter14_q <= 32'b0; 
+    csr_mhpmcounter15_q <= 32'b0;          
+
     csr_mscratch_q     <= 32'b0;
     csr_medeleg_q      <= 32'b0;
     csr_mideleg_q      <= 32'b0;
@@ -905,6 +1132,26 @@ begin
     csr_mie_q          <= csr_mie_r;
     csr_mpriv_q        <= csr_mpriv_r;
     csr_mcycle_q       <= csr_mcycle_r;
+
+    // minstret
+    csr_minstret_q     <= csr_minstret_r;
+
+    // mhpm
+    csr_mhpmcounter3_q <= csr_mhpmcounter3_r;   
+    csr_mhpmcounter4_q <= csr_mhpmcounter4_r;   
+    csr_mhpmcounter5_q <= csr_mhpmcounter5_r;   
+    csr_mhpmcounter6_q <= csr_mhpmcounter6_r;   
+    csr_mhpmcounter7_q <= csr_mhpmcounter7_r;   
+    csr_mhpmcounter8_q <= csr_mhpmcounter8_r;   
+    csr_mhpmcounter9_q <= csr_mhpmcounter9_r; 
+    csr_mhpmcounter10_q <= csr_mhpmcounter10_r;   
+    csr_mhpmcounter11_q <= csr_mhpmcounter11_r;
+    csr_mhpmcounter12_q <= csr_mhpmcounter12_r;
+    csr_mhpmcounter13_q <= csr_mhpmcounter13_r; 
+    csr_mhpmcounter14_q <= csr_mhpmcounter14_r;
+    csr_mhpmcounter15_q <= csr_mhpmcounter15_r; 
+
+
     csr_mscratch_q     <= csr_mscratch_r;
     csr_medeleg_q      <= csr_medeleg_r;
     csr_mideleg_q      <= csr_mideleg_r;
@@ -1037,7 +1284,6 @@ begin
         else
             branch_target_r = csr_mepc_q;
     end
-
 end
 
 reg        branch_q;
@@ -1071,8 +1317,4 @@ assign mmu_satp_o       = {mmu_enable_w, csr_satp_q[30:0]};
 assign mmu_flush_o      = (opcode_valid_i && (set_r || clr_r) && (imm12_r[11:0] == `CSR_SATP));
 assign mmu_supervisor_o = (csr_mpriv_q == `PRIV_SUPER);
 assign mmu_sum_o        = csr_sr_q[`SR_SUM_R];
-
-
-
-
 endmodule

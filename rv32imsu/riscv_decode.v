@@ -68,6 +68,9 @@ module riscv_decode
     ,input           csr_stall_i
     ,input           muldiv_stall_i
 
+    // BP
+    ,input   [ 31:0] decode_pred_pc_i
+
     // Outputs
     ,output          fetch_branch_o
     ,output [ 31:0]  fetch_branch_pc_o
@@ -85,9 +88,16 @@ module riscv_decode
     ,output [ 31:0]  opcode_ra_operand_o
     ,output [ 31:0]  opcode_rb_operand_o
     ,output          fetch_invalidate_o
+
+    // minstret
+    ,output          instruction_valid_o 
+
+    // BP
+    ,output [ 31:0]  decode_pred_pc_o
+
+    // mhpm
+    ,output          scoreboard_stall_o
 );
-
-
 
 //-----------------------------------------------------------------
 // Includes
@@ -118,19 +128,19 @@ wire [4:0] wb_mem_rd_w    = writeback_mem_idx_i    & {5{~writeback_mem_squash_i}
 wire [4:0] wb_csr_rd_w    = writeback_csr_idx_i    & {5{~writeback_csr_squash_i}};
 wire [4:0] wb_muldiv_rd_w = writeback_muldiv_idx_i & {5{~writeback_muldiv_squash_i}};
 
-
 reg [4:0]  wb_rd_r;
 reg [31:0] wb_res_r;
+
+// BP
+reg [31:0] decode_pred_pc_r;
 
 always @ *
 begin
     wb_rd_r  = wb_exec_rd_w;
     wb_res_r = writeback_exec_value_i;
-
 end
 
-riscv_regfile
-u_regfile
+riscv_regfile u_regfile
 (
     .clk_i(clk_i),
     .rst_i(rst_i),
@@ -175,6 +185,9 @@ begin
     valid_q       <= 1'b0;
     pc_q          <= 32'b0;
     inst_q        <= 32'b0;
+
+    // BP
+    decode_pred_pc_r <= 32'b0;
 end
 // Branch request
 else if (branch_request_i || branch_csr_request_i)
@@ -183,9 +196,9 @@ begin
 
     if (branch_csr_request_i)
         pc_q      <= branch_csr_pc_i;
+        
     else /*if (branch_request_i)*/
         pc_q      <= branch_pc_i;
-
     inst_q        <= 32'b0;
 end
 // Normal operation - decode not stalled
@@ -194,7 +207,11 @@ begin
     valid_q       <= fetch_valid_i;
 
     if (fetch_valid_i)
+    begin
         pc_q      <= fetch_pc_i;
+        // BP
+        decode_pred_pc_r <= decode_pred_pc_i;
+    end
     // Current instruction accepted, increment PC to unexecuted instruction
     else if (valid_q)
         pc_q      <= pc_q + 32'd4;
@@ -227,7 +244,6 @@ wire sb_alloc_w = (opcode_instr_o[`ENUM_INST_LB]     ||
                    opcode_instr_o[`ENUM_INST_DIVU]   ||
                    opcode_instr_o[`ENUM_INST_REM]    ||
                    opcode_instr_o[`ENUM_INST_REMU] );
-
 
 always @ *
 begin
@@ -395,7 +411,6 @@ begin
         stall_scoreboard_r = 1'b1;
         opcode_valid_r     = 1'b0;
     end
-
 end
 
 // Opcode valid flags to the various execution units
@@ -411,6 +426,14 @@ assign fetch_branch_o    = branch_request_i | branch_csr_request_i;
 assign fetch_branch_pc_o = branch_csr_request_i ? branch_csr_pc_i : branch_pc_i;
 assign fetch_accept_o    = branch_csr_request_i || (!exec_stall_i && !stall_scoreboard_r && !lsu_stall_i && !csr_stall_i && !muldiv_stall_i);
 
+// BP
+assign decode_pred_pc_o = decode_pred_pc_r;
+
+// minstret
+assign instruction_valid_o = valid_q & !stall_input_w;
+
+// mhpm
+assign scoreboard_stall_o = stall_scoreboard_r;
 
 //-------------------------------------------------------------
 // get_reg_valid: Register contents valid
@@ -448,7 +471,6 @@ begin
 end
 endfunction
 `endif
-
 
 //-----------------------------------------------------------------
 // get_regname_str: Convert register number to string
@@ -664,7 +686,5 @@ begin
     end
 end
 `endif
-
-
 
 endmodule
