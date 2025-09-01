@@ -1,0 +1,3 @@
+obj.riscv.doom/dstrings.o: dstrings.c dstrings.h d_englsh.h
+dstrings.h:
+d_englsh.h:

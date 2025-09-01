@@ -1,0 +1,14 @@
+obj.riscv.it/init.o: \
+ /home/jangb/work/riscv_soc-master/riscv-sw-test/sys/init.c \
+ /home/jangb/work/riscv_soc-master/riscv-sw-test/sys/console.h \
+ /home/jangb/work/riscv_soc-master/riscv-sw-test/arch/riscv/syscalls.h \
+ /home/jangb/work/riscv_soc-master/riscv-sw-test/arch/riscv/exception.h \
+ /home/jangb/work/riscv_soc-master/riscv-sw-test/arch/riscv/csr.h \
+ /home/jangb/work/riscv_soc-master/riscv-sw-test/sys/sbrk.h \
+ /home/jangb/work/riscv_soc-master/riscv-sw-test/sys/romfs_tar.h
+/home/jangb/work/riscv_soc-master/riscv-sw-test/sys/console.h:
+/home/jangb/work/riscv_soc-master/riscv-sw-test/arch/riscv/syscalls.h:
+/home/jangb/work/riscv_soc-master/riscv-sw-test/arch/riscv/exception.h:
+/home/jangb/work/riscv_soc-master/riscv-sw-test/arch/riscv/csr.h:
+/home/jangb/work/riscv_soc-master/riscv-sw-test/sys/sbrk.h:
+/home/jangb/work/riscv_soc-master/riscv-sw-test/sys/romfs_tar.h:

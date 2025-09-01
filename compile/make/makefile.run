@@ -1,0 +1,27 @@
+###############################################################################
+# Run
+###############################################################################
+RUN_AS_ROOT ?= no
+ifeq ($(RUN_AS_ROOT),yes)
+  SUDO_PREFIX=sudo
+else
+  SUDO_PREFIX=
+endif
+
+ifeq ($(PLATFORM),newlib-sim)
+  
+  SIMULATOR_PATH ?= 
+
+  ifeq (,$(shell which $(SIMULATOR_PATH)exactstep))
+   ${error - EXACTSTEP simulator not available on PATH, set SIMULATOR_PATH instead?}
+  endif
+
+  ifeq ($(ARCH),riscv64)
+    SIMULATOR  ?= $(SIMULATOR_PATH)exactstep --platform basic --march rv64im
+  else
+    SIMULATOR  ?= $(SIMULATOR_PATH)exactstep --platform basic --march rv32im
+  endif
+  RUN_PREFIX ?= $(SUDO_PREFIX) $(SIMULATOR) -b $(BASE_ADDRESS) -s $(MEM_SIZE) -f
+else
+  RUN_PREFIX  ?= 
+endif
